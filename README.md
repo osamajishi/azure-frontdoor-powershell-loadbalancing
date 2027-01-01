@@ -1,117 +1,69 @@
-# Create an Azure Front Door using Azure PowerShell
+# Load Balancing Two Web Apps with Azure Front Door and PowerShell
 
----
+## Objective
 
-## 1. Architecture & Provisioned Resources
+Create two regional web apps, configure Azure Front Door with an origin group and routing rule through Azure PowerShell, and validate failover to the secondary origin.
 
-### Core Infrastructure Topology
+## Resources Created
 
-| Resource Type | Resource Name | Specification / Purpose | Region / Location |
-| :--- | :--- | :--- | :--- |
-| **Azure Front Door** | `contosoAFD` | Standard Azure Front Door profile for global load balancing | Global |
-| **Front Door Endpoint** | `contosofrontend` | Global CDN endpoint routing incoming HTTP/HTTPS traffic | Global |
-| **Origin Group** | `og` | Origin group configured with health probes and load balancing settings | Global |
-| **App Service (Primary)** | `Webapp-demo13o` | Primary backend web application hosted on `myAppServicePlanCentralUS` | Central US |
-| **App Service (Secondary)** | `Webapp-demo23o` | Secondary backend web application hosted on `myAppServicePlanEastUS2` | East US 2 |
+- Azure Front Door profile `contosoAFD`, Standard tier
+- Front Door endpoint `contosofrontend`
+- Origin group `og` with origins `contoso1` and `contoso2`
+- Route `defaultroute` linking the endpoint to the origin group
+- Web app `Webapp-demo13o` in Central US on `myAppServicePlanCentralUS`
+- Web app `Webapp-demo23o` in East US 2 on `myAppServicePlanEastUS2`
 
----
+## Implementation
 
-### Provisioned Environment Validation
+### 1. Create the backend web apps
 
-![Resource Group Inventory](images/resources.png)
+Created `Webapp-demo13o` in Central US and `Webapp-demo23o` in East US 2 with `New-AzWebApp`.
 
-*Resource group inventory confirming successful deployment of Front Door Profile, App Service Plans, and Web Apps.*
+![Create two web apps](images/01-create-two-web-apps.png)
 
----
+### 2. Create the Front Door profile and endpoint
 
-## 2. Step-by-Step Implementation
+Created the Standard Front Door profile `contosoAFD` and endpoint `contosofrontend` with `New-AzFrontDoorCdnProfile` and `New-AzFrontDoorCdnEndpoint`.
 
-### Step 1: Create Backend Web Applications
+![Create Front Door profile](images/02-create-front-door-profile.png)
 
-1. Created two App Service web applications in distinct geographical regions (`centralus` and `EastUS2`) using `New-AzWebApp`.
-2. Verified provisioning of `Webapp-demo13o` and `Webapp-demo23o` to act as origins for Azure Front Door.
+![Create Front Door endpoint](images/03-create-front-door-endpoint.png)
 
-![Create Web Apps](images/create-two-webapp.png)
+### 3. Configure the origin group
 
-*PowerShell execution creating web applications Webapp-demo13o in Central US and Webapp-demo23o in East US 2.*
+Created origin group `og` with health probe and load balancing settings, then added both web apps as origins.
 
----
+![Create origin group](images/04-create-origin-group.png)
 
-### Step 2: Create Azure Front Door Profile and Endpoint
+![Add origins](images/05-add-origins.png)
 
-1. Provisioned a Standard Azure Front Door profile named `contosoAFD` using `New-AzFrontDoorCdnProfile`.
-2. Created the Front Door endpoint `contosofrontend` attached to the profile using `New-AzFrontDoorCdnEndpoint`.
+### 4. Configure the routing rule
 
-![Create Front Door Profile](images/front-door.png)
+Created route `defaultroute` linking `contosofrontend` to origin group `og` with HTTPS redirection enabled.
 
-*PowerShell command creating the Standard Azure Front Door profile contosoAFD.*
+![Create route](images/06-create-route.png)
 
----
+### 5. Review the deployed resources
 
-![Create Front Door Endpoint](images/create-end-point.png)
+Reviewed the resource group to confirm the Front Door profile, App Service plans, and web apps.
 
-*PowerShell command creating the Front Door CDN endpoint contosofrontend.*
+![Resource group resources](images/07-resource-group-resources.png)
 
----
+## Validation
 
-### Step 3: Configure Origin Group and Add Origins
+Retrieved the Front Door endpoint hostname and opened it in a browser, confirming routing to a backend web app. Stopping the primary web app `Webapp-demo13o` with `Stop-AzWebApp` rerouted traffic to the secondary origin.
 
-1. Configured health probe and load balancing settings objects, then created origin group `og` using `New-AzFrontDoorCdnOriginGroup`.
-2. Added `Webapp-demo13o` (`contoso1`) and `Webapp-demo23o` (`contoso2`) as origins within the origin group using `New-AzFrontDoorCdnOrigin`.
+![Get Front Door hostname](images/08-get-front-door-hostname.png)
 
-![Create Origin Group](images/create-origin-group.png)
+![Verify front end](images/09-verify-front-end.png)
 
-*PowerShell script defining health probes, load balancing parameters, and creating origin group og.*
+![Stop primary web app](images/10-stop-primary-web-app.png)
 
----
+![Verify failover rerouting](images/11-verify-failover-rerouting.png)
 
-![Add Origins to Origin Group](images/create-origin-of-origin-group.png)
+## Key Learnings
 
-*PowerShell script adding both web app backends contoso1 and contoso2 to origin group og.*
-
----
-
-### Step 4: Configure Routing Rule
-
-1. Created routing rule `defaultroute` linking endpoint `contosofrontend` to origin group `og` using `New-AzFrontDoorCdnRoute`.
-2. Enabled HTTPS redirection and linked routing rules to the default domain.
-
-![Create Route](images/create-route.png)
-
-*PowerShell command creating routing rule defaultroute connecting frontend endpoint to origin group.*
-
----
-
-## 3. Verification
-
-### Step 1: Retrieve Front Door Endpoint Hostname and Test Frontend
-
-1. Executed `Get-AzFrontDoorCdnEndpoint` to retrieve the generated Front Door endpoint hostname (`contosofrontend-c0f6a8d6ezamdnf3.z01.azurefd.net`).
-2. Navigated to the Front Door URL in a browser to confirm successful routing to the backend web application.
-
-![Get Front Door Hostname](images/test.png)
-
-*PowerShell command retrieving the public hostname for endpoint contosofrontend.*
-
----
-
-![Verify Frontend Endpoint](images/verify-front-end.png)
-
-*Web browser loading default web app home page via Azure Front Door endpoint URL.*
-
----
-
-### Step 2: Verify Failover Rerouting
-
-1. Stopped the primary web application `Webapp-demo13o` using `Stop-AzWebApp` in PowerShell.
-2. Refreshed the Azure Front Door endpoint in the browser to confirm automatic rerouting to secondary origin `Webapp-demo23o`.
-
-![Stop Primary Web App](images/stop-webapp.png)
-
-*PowerShell command executing Stop-AzWebApp to stop primary backend Webapp-demo13o.*
-
----
-
-![Verify Rerouting](images/reroute-to-another-web-endpoint.png)
-
-*Web browser confirming successful automatic failover rerouting to secondary web endpoint.*
+- Creating regional web app backends with Azure PowerShell
+- Configuring Front Door profiles, endpoints, origin groups, and routes
+- Health probes and load balancing settings for origins
+- Validating automatic failover between origins
